@@ -746,22 +746,29 @@
     }
 
     function computeValidationStats(passes, thresh = deltaTThreshold) {
-      const paired = passes.filter((p) => p.nrcPower !== null && p.nrcPower !== undefined);
+      const paired = passes.filter(
+        (p) => typeof p.nrcPower === "number" && typeof p.deltaT === "number" && !Number.isNaN(p.deltaT)
+      );
       if (paired.length < 3) return null;
+
       const xs = paired.map((p) => p.deltaT);
       const ys = paired.map((p) => p.nrcPower);
       const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
       const meanY = ys.reduce((a, b) => a + b, 0) / ys.length;
+
       let num = 0, denX = 0, denY = 0;
       for (let i = 0; i < xs.length; i++) {
         num += (xs[i] - meanX) * (ys[i] - meanY);
         denX += (xs[i] - meanX) ** 2;
         denY += (ys[i] - meanY) ** 2;
       }
-      const r2 = denX > 0 && denY > 0 ? Math.min(0.99, (num ** 2) / (denX * denY)) : 0;
+      
+      const r = denX > 0 && denY > 0 ? num / Math.sqrt(denX * denY) : 0;
+      const r2 = r > 0 ? Math.min(0.99, r * r) : 0;
+      const outageCutoff = Math.max(thresh * 2.2, 3.3);
       let tp = 0, fp = 0, fn = 0, tn = 0;
       paired.forEach((p) => {
-        const predOutage = p.deltaT < thresh * 2.0;
+        const predOutage = p.deltaT < outageCutoff;
         const trueOutage = p.nrcPower < 80;
         if (predOutage && trueOutage) tp++;
         else if (predOutage && !trueOutage) fp++;
@@ -1200,11 +1207,11 @@
       });
     }
 
-    function applyImportedData(imported, sourceLabel) {
+    function applyImportedData(imported, sourceLabel, shouldFly = true) {
       if (Array.isArray(imported) && imported.length > 0) {
         SITE_DATA[currentSiteKey].passes = imported;
         document.getElementById("dataSourceTag").textContent = sourceLabel;
-        selectSite(currentSiteKey);
+        selectSite(currentSiteKey, shouldFly);
       } else if (typeof imported === "object" && imported !== null) {
         let loadedCount = 0;
         Object.entries(imported).forEach(([k, arr]) => {
@@ -1215,7 +1222,7 @@
         });
         if (loadedCount > 0) {
           document.getElementById("dataSourceTag").textContent = `${sourceLabel} (${loadedCount} sites)`;
-          selectSite(currentSiteKey);
+          selectSite(currentSiteKey, shouldFly);
         }
       }
     }
@@ -1301,9 +1308,9 @@
     fetch("./all_sites_data.json")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data) applyImportedData(data, "Live GEE Auto-Loaded");
+        if (data) applyImportedData(data, "Live GEE Auto-Loaded", false);
       })
-      .catch(() => { /* Opened locally via file */ });
+      .catch(() => {});
   </script>
 </body>
 </html>

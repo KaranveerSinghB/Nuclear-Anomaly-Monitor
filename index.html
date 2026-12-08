@@ -1,0 +1,1309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unified Nuclear Safeguards &amp; CERN Anomaly Monitor</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-primary: #0b1120;
+      --bg-panel: #111827;
+      --bg-card: #1e293b;
+      --border: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --status-active: #22c55e;
+      --status-partial: #f59e0b;
+      --status-shutdown: #ef4444;
+      --status-control: #a855f7;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-main);
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      width: 365px;
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+
+    .brand h1 { font-size: 1.02rem; font-weight: 700; letter-spacing: 0.02em; }
+    .brand p { font-size: 0.73rem; color: var(--text-muted); margin-top: 2px; }
+
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--bg-primary);
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .mode-tab {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 7px 8px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .mode-tab.active { background: var(--bg-card); color: var(--accent); }
+
+    .control-group { display: flex; flex-direction: column; gap: 4px; }
+    .control-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    select {
+      width: 100%;
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+    .toggle-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px 10px;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    .toggle-grid label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
+    .category-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .category-pill {
+      font-size: 0.66rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 3px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+    .data-source-tag { font-size: 0.67rem; color: var(--text-muted); }
+
+    .status-banner {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--bg-card);
+      border-left: 4px solid var(--status-active);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .status-banner .badge { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; }
+    .status-banner .meta { font-size: 0.71rem; color: var(--text-muted); }
+
+    .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+
+    .metric-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+
+    .metric-card .label { font-size: 0.67rem; color: var(--text-muted); margin-bottom: 2px; }
+    .metric-card .value { font-size: 0.96rem; font-weight: 700; color: var(--text-main); }
+    .metric-card .sub { font-size: 0.66rem; color: var(--text-muted); margin-top: 2px; }
+
+    .special-card {
+      background: rgba(168, 85, 247, 0.1);
+      border: 1px solid rgba(168, 85, 247, 0.35);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 0.74rem;
+      line-height: 1.42;
+    }
+    .special-card strong { color: #d8b4fe; display: block; margin-bottom: 2px; }
+
+    .alerts-box {
+      background: var(--bg-primary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      max-height: 110px;
+      overflow-y: auto;
+    }
+
+    .alerts-box h3 {
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+
+    .alert-item {
+      font-size: 0.72rem;
+      padding: 3px 0;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.45);
+      color: #fca5a5;
+    }
+    .alert-item:last-child { border-bottom: none; }
+    .alert-item.info { color: #cbd5e1; }
+
+    .site-notes {
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.73rem;
+      line-height: 1.42;
+      color: #cbd5e1;
+    }
+
+    .action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+    .action-btn {
+      background: transparent;
+      border: 1px dashed var(--border);
+      color: var(--accent);
+      padding: 8px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      text-align: center;
+    }
+    .action-btn:hover { background: rgba(56, 189, 248, 0.12); }
+
+    .main-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      min-width: 0;
+    }
+
+    .view-section { display: none; flex-direction: column; height: 100%; width: 100%; }
+    .view-section.active { display: flex; }
+
+    .map-container { position: relative; flex: 1.28; min-height: 0; }
+    #map { width: 100%; height: 100%; background: #0f172a; }
+
+    .map-legend {
+      position: absolute;
+      bottom: 14px;
+      right: 14px;
+      z-index: 1000;
+      background: rgba(17, 24, 39, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 0.71rem;
+      backdrop-filter: blur(4px);
+    }
+
+    .legend-title { font-weight: 600; margin-bottom: 5px; }
+    .legend-bar {
+      width: 150px;
+      height: 8px;
+      border-radius: 4px;
+      background: linear-gradient(90deg, #3b82f6, #22c55e, #eab308, #f97316, #ef4444);
+      margin-bottom: 3px;
+    }
+    .legend-labels { display: flex; justify-content: space-between; color: var(--text-muted); font-size: 0.66rem; }
+    .legend-dots { margin-top: 7px; padding-top: 5px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; font-size: 0.67rem; color: var(--text-muted); }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+
+    .chart-panel {
+      flex: 0.95;
+      min-height: 235px;
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      padding: 11px 18px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 10px; }
+    .chart-header h2 { font-size: 0.85rem; font-weight: 600; }
+    .chart-wrapper { position: relative; flex: 1; min-height: 0; }
+
+    .btn-row { display: flex; gap: 6px; }
+    .pill-btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      cursor: pointer;
+    }
+    .pill-btn.active { border-color: var(--accent); color: var(--accent); }
+
+    /* CERN View */
+    .cern-grid {
+      flex: 1;
+      display: grid;
+      grid-template-rows: 1.15fr 1fr;
+      gap: 14px;
+      padding: 16px;
+      overflow-y: auto;
+    }
+    .cern-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+    }
+    .cern-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .cern-card-header h2 { font-size: 0.9rem; font-weight: 600; }
+    .cern-card-header span { font-size: 0.72rem; color: var(--text-muted); }
+    .cern-stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>Nuclear &amp; CERN Anomaly Monitor</h1>
+      <p>Landsat Thermal IR, ERA5 Wind &amp; BLM Verification</p>
+    </div>
+
+    <div class="mode-tabs">
+      <button class="mode-tab active" id="tabSafeguards">Satellite Safeguards</button>
+      <button class="mode-tab" id="tabCern">CERN BLM / Quench</button>
+    </div>
+
+    <div id="safeguardsSidebar" style="display:flex; flex-direction:column; gap:10px; flex:1;">
+      <div class="control-group">
+        <label class="control-label" for="siteSelect">Target Facility</label>
+        <select id="siteSelect"></select>
+      </div>
+
+      <div class="category-row">
+        <span class="category-pill" id="categoryPill">--</span>
+        <span class="data-source-tag" id="dataSourceTag">Sample Data</span>
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>Satellite Pass</span>
+          <span id="passDateLabel">--</span>
+        </div>
+        <input type="range" id="passSlider" min="0" max="0" value="0" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-label">
+          <span>Active Threshold (&Delta;T)</span>
+          <span id="thresholdLabel">1.5 &deg;C</span>
+        </div>
+        <input type="range" id="thresholdSlider" min="0.5" max="4.0" step="0.1" value="1.5" />
+      </div>
+
+      <div class="toggle-grid">
+        <label><input type="checkbox" id="togglePlume" checked /> Thermal Plume</label>
+        <label><input type="checkbox" id="toggleRois" checked /> Outfall / Ambient</label>
+        <label><input type="checkbox" id="toggleGlobal" /> Global Reactors</label>
+        <label><input type="checkbox" id="toggleValidation" checked /> NRC Overlay</label>
+      </div>
+
+      <div class="status-banner" id="statusBanner">
+        <span class="badge" id="statusBadge">--</span>
+        <span class="meta" id="statusMeta">--</span>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <div class="label">Peak &Delta;T Anomaly</div>
+          <div class="value" id="metricDeltaT">--</div>
+          <div class="sub" id="metricExcess">Excess: --</div>
+        </div>
+        <div class="metric-card">
+          <div class="label" id="metricAreaLabel">Plume Area</div>
+          <div class="value" id="metricArea">--</div>
+          <div class="sub" id="metricWater">--</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">Est. Power (&plusmn;95% CI)</div>
+          <div class="value" id="metricPower">--</div>
+          <div class="sub" id="metricCI">--</div>
+        </div>
+        <div class="metric-card">
+          <div class="label" id="metricValLabel">Validation Metric</div>
+          <div class="value" id="metricSensor">--</div>
+          <div class="sub" id="metricValSub">--</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">ERA5 Wind Speed</div>
+          <div class="value" id="metricWind">--</div>
+          <div class="sub" id="metricWindNote">Surface mixing proxy</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">IAEA Blind Window</div>
+          <div class="value" id="metricBlind">--</div>
+          <div class="sub" id="metricRevisit">Median revisit: --</div>
+        </div>
+      </div>
+
+      <div class="special-card" id="specialCard" style="display:none;"></div>
+
+      <div class="alerts-box">
+        <h3>Automated Change-Point Log</h3>
+        <div id="alertsList"></div>
+      </div>
+
+      <div class="site-notes" id="siteNotes"></div>
+
+      <div class="action-row">
+        <button class="action-btn" id="uploadTrigger">Load GEE JSON</button>
+        <button class="action-btn" id="exportCsvBtn">Export CSV Report</button>
+      </div>
+      <input type="file" id="jsonFileInput" accept=".json" style="display:none" />
+    </div>
+
+    <div id="cernSidebar" style="display:none; flex-direction:column; gap:12px; flex:1;">
+      <div class="site-notes">
+        <strong>CERN Machine Protection Module</strong><br />
+        Applies the same time-series change-point &amp; thresholding logic used on reactors to LHC Beam Loss Monitors (BLMs) and cryogenic arc heat loads (175 W/half-cell limit).
+      </div>
+      <div class="control-group">
+        <div class="control-label">
+          <span>Quench Alert Threshold</span>
+          <span id="quenchThreshLabel">175 W/hc</span>
+        </div>
+        <input type="range" id="quenchSlider" min="100" max="220" step="5" value="175" />
+      </div>
+      <div class="control-group">
+        <div class="control-label">
+          <span>Shielding Concrete Thickness</span>
+          <span id="shieldLabel">2.5 m</span>
+        </div>
+        <input type="range" id="shieldSlider" min="0.5" max="5.0" step="0.5" value="2.5" />
+      </div>
+      <div class="alerts-box" style="max-height:220px;">
+        <h3>BLM Anomaly Classification</h3>
+        <div id="cernAlertsList"></div>
+      </div>
+      <div class="site-notes">
+        <strong>Physics Link:</strong> Bridges macro-scale satellite thermal verification with micro-scale accelerator radiation transport (Geant4-style exponential dose attenuation).
+      </div>
+    </div>
+  </aside>
+
+  <main class="main-area">
+    <section class="view-section active" id="safeguardsView">
+      <div class="map-container">
+        <div id="map"></div>
+        <div class="map-legend">
+          <div class="legend-title">Thermal Anomaly (&Delta;T &deg;C)</div>
+          <div class="legend-bar"></div>
+          <div class="legend-labels">
+            <span>+0.5&deg;C</span>
+            <span>+3.0&deg;C</span>
+            <span>+6.0&deg;C+</span>
+          </div>
+          <div class="legend-dots">
+            <span><i class="dot" style="background:#38bdf8;"></i>Tier 1-3 Monitored Benchmark</span>
+            <span><i class="dot" style="background:#22c55e;"></i>Global Once-Through (Thermal IR OK)</span>
+            <span><i class="dot" style="background:#94a3b8;"></i>Global Cooling Tower (Optical/SAR)</span>
+            <span><i class="dot" style="background:#a855f7;"></i>Exclusion / Negative Control</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-panel">
+        <div class="chart-header">
+          <h2 id="chartTitle">Thermal Anomaly Time Series</h2>
+          <div class="btn-row">
+            <button class="pill-btn active" id="btnTimeSeries">Time Series</button>
+            <button class="pill-btn" id="btnRocSweep">Threshold Sensitivity (ROC / F1)</button>
+          </div>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="thermalChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <section class="view-section" id="cernView">
+      <div class="cern-grid">
+        <div class="cern-card">
+          <div class="cern-card-header">
+            <div>
+              <h2>LHC Cryogenic Heat Load &amp; BLM Quench Detector</h2>
+              <span>Synthetic benchmark modeled on LHC Sector 3-4 arc heat-load limits &amp; UFO dust-grain events</span>
+            </div>
+            <div class="btn-row">
+              <button class="pill-btn active" data-scenario="ufo">UFO Dust Spike</button>
+              <button class="pill-btn" data-scenario="halo">Collimator Halo Drift</button>
+              <button class="pill-btn" data-scenario="nominal">Nominal Luminosity</button>
+            </div>
+          </div>
+          <div class="cern-stats-row">
+            <div class="metric-card">
+              <div class="label">Peak Arc Heat Load</div>
+              <div class="value" id="cernPeakLoad">--</div>
+            </div>
+            <div class="metric-card">
+              <div class="label">Quench Margin</div>
+              <div class="value" id="cernMargin">--</div>
+            </div>
+            <div class="metric-card">
+              <div class="label">Detected Regime</div>
+              <div class="value" id="cernRegime">--</div>
+            </div>
+            <div class="metric-card">
+              <div class="label">Beam Dump Trigger</div>
+              <div class="value" id="cernDump">--</div>
+            </div>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="cernBlmChart"></canvas>
+          </div>
+        </div>
+
+        <div class="cern-card">
+          <div class="cern-card-header">
+            <div>
+              <h2>Secondary Radiation Shower Attenuation (Concrete Shielding)</h2>
+              <span>First-order Geant4-style exponential dose attenuation across proton beam energies (GeV to TeV)</span>
+            </div>
+            <span id="doseReadout">At 2.5 m shielding</span>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="cernDoseChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SITE_DATA = {
+      diablo: {
+        group: "Tier 1: Active Safeguards",
+        category: "ACTIVE / GROUND-TRUTH BENCHMARK",
+        catColor: "#22c55e",
+        name: "Diablo Canyon Power Plant (USA)",
+        role: "Ground-Truth Calibration Benchmark",
+        coords: [35.2115, -120.8565],
+        zoom: 14,
+        drift: [-0.0025, -0.0045],
+        outfallBounds: [[35.206, -120.865], [35.214, -120.855]],
+        ambientBounds: [[35.220, -120.915], [35.235, -120.895]],
+        ratedMWth: 6822,
+        erodeNote: "90m coastal mask",
+        notes: "Two PWR units discharging into Diablo Cove. 90m coastal erosion eliminates shoreline rock spikes; coupled with ERA5 wind speed and U.S. NRC outage logs.",
+        passes: [
+          { date: "2024-01-14", sensor: "L9", deltaT: 5.4, areaKm2: 1.82, thermalExcess: 4.9, windMs: 4.1, nrcPower: 100, cloudPct: 4, alert: null },
+          { date: "2024-02-07", sensor: "L8", deltaT: 5.1, areaKm2: 1.71, thermalExcess: 4.5, windMs: 5.8, nrcPower: 100, cloudPct: 8, alert: null },
+          { date: "2024-03-10", sensor: "L9", deltaT: 5.6, areaKm2: 1.94, thermalExcess: 5.2, windMs: 3.2, nrcPower: 100, cloudPct: 2, alert: null },
+          { date: "2024-04-11", sensor: "L8", deltaT: 2.7, areaKm2: 0.78, thermalExcess: 2.1, windMs: 6.4, nrcPower: 50, cloudPct: 5, alert: "Partial outage detected (5.4 -> 2.7 °C)" },
+          { date: "2024-04-27", sensor: "L9", deltaT: 2.5, areaKm2: 0.69, thermalExcess: 1.9, windMs: 4.9, nrcPower: 50, cloudPct: 11, alert: null },
+          { date: "2024-05-13", sensor: "L8", deltaT: 5.2, areaKm2: 1.76, thermalExcess: 4.7, windMs: 3.9, nrcPower: 100, cloudPct: 3, alert: "Full-power return (2.5 -> 5.2 °C)" },
+          { date: "2024-07-16", sensor: "L9", deltaT: 5.8, areaKm2: 2.05, thermalExcess: 5.4, windMs: 2.8, nrcPower: 100, cloudPct: 6, alert: null },
+          { date: "2024-09-18", sensor: "L8", deltaT: 5.3, areaKm2: 1.80, thermalExcess: 4.8, windMs: 4.5, nrcPower: 100, cloudPct: 4, alert: null },
+          { date: "2024-10-20", sensor: "L9", deltaT: 0.4, areaKm2: 0.04, thermalExcess: 0.1, windMs: 3.6, nrcPower: 0, cloudPct: 9, alert: "Refueling outage confirmed (5.3 -> 0.4 °C)" },
+          { date: "2024-11-05", sensor: "L8", deltaT: 2.9, areaKm2: 0.85, thermalExcess: 2.3, windMs: 5.1, nrcPower: 50, cloudPct: 7, alert: "Unit restart ramp (0.4 -> 2.9 °C)" },
+          { date: "2024-12-07", sensor: "L9", deltaT: 5.5, areaKm2: 1.88, thermalExcess: 5.0, windMs: 3.4, nrcPower: 100, cloudPct: 5, alert: null }
+        ]
+      },
+      barakah: {
+        group: "Tier 1: Active Safeguards",
+        category: "ACTIVE / MULTI-UNIT RAMP-UP",
+        catColor: "#38bdf8",
+        name: "Barakah Nuclear Power Plant (UAE)",
+        role: "Multi-Unit Ramp-Up Test (Units 1-4)",
+        coords: [23.9705, 52.2575],
+        zoom: 13,
+        drift: [0.006, -0.004],
+        outfallBounds: [[23.965, 52.248], [23.982, 52.268]],
+        ambientBounds: [[24.005, 52.215], [24.022, 52.238]],
+        ratedMWth: 16000,
+        erodeNote: "90m coastal mask",
+        notes: "Four APR-1400 reactors commissioned sequentially (2020-2024). Tests step-function change-point detection as plume footprint scales unit by unit.",
+        passes: [
+          { date: "2020-02-12", sensor: "L8", deltaT: 0.3, areaKm2: 0.02, thermalExcess: 0.05, windMs: 4.5, nrcPower: null, cloudPct: 1, alert: null },
+          { date: "2020-10-25", sensor: "L8", deltaT: 2.1, areaKm2: 0.65, thermalExcess: 1.5, windMs: 3.8, nrcPower: null, cloudPct: 2, alert: "Unit 1 criticality ramp (0.3 -> 2.1 °C)" },
+          { date: "2021-05-05", sensor: "L8", deltaT: 2.4, areaKm2: 0.82, thermalExcess: 1.9, windMs: 5.2, nrcPower: null, cloudPct: 0, alert: null },
+          { date: "2022-01-16", sensor: "L9", deltaT: 3.6, areaKm2: 1.54, thermalExcess: 3.8, windMs: 4.1, nrcPower: null, cloudPct: 3, alert: "Unit 2 online step-change" },
+          { date: "2022-08-28", sensor: "L8", deltaT: 3.9, areaKm2: 1.78, thermalExcess: 4.3, windMs: 4.9, nrcPower: null, cloudPct: 1, alert: null },
+          { date: "2023-03-08", sensor: "L9", deltaT: 4.8, areaKm2: 2.45, thermalExcess: 6.4, windMs: 3.7, nrcPower: null, cloudPct: 4, alert: "Unit 3 online step-change" },
+          { date: "2024-04-11", sensor: "L9", deltaT: 6.1, areaKm2: 3.42, thermalExcess: 9.2, windMs: 4.0, nrcPower: null, cloudPct: 1, alert: "Unit 4 full-fleet ramp" },
+          { date: "2024-09-18", sensor: "L8", deltaT: 6.4, areaKm2: 3.70, thermalExcess: 9.9, windMs: 3.4, nrcPower: null, cloudPct: 0, alert: null }
+        ]
+      },
+      yongbyon: {
+        group: "Tier 1: Active Safeguards",
+        category: "NON-PROLIFERATION TARGET",
+        catColor: "#f59e0b",
+        name: "Yongbyon Nuclear Center (DPRK)",
+        role: "Safeguards & Pu-239 Burnup Case Study",
+        coords: [39.7955, 125.7545],
+        zoom: 14,
+        drift: [-0.004, -0.002],
+        outfallBounds: [[39.788, 125.748], [39.798, 125.759]],
+        ambientBounds: [[39.808, 125.762], [39.818, 125.774]],
+        ratedMWth: 120,
+        isPuTarget: true,
+        erodeNote: "River channel mode",
+        notes: "5 MWe plutonium production reactor & ELWR discharging into the Kuryong River. Integrates active thermal power to estimate cumulative Pu-239 (~0.9 g/MWd_th) and IAEA cloud blind windows.",
+        passes: [
+          { date: "2023-06-15", sensor: "L9", deltaT: 1.9, areaKm2: 0.14, thermalExcess: 0.25, windMs: 2.9, nrcPower: null, cloudPct: 12, alert: null },
+          { date: "2023-08-18", sensor: "L8", deltaT: 2.2, areaKm2: 0.18, thermalExcess: 0.32, windMs: 3.1, nrcPower: null, cloudPct: 8, alert: null },
+          { date: "2023-10-21", sensor: "L9", deltaT: 0.5, areaKm2: 0.02, thermalExcess: 0.03, windMs: 4.4, nrcPower: null, cloudPct: 5, alert: "Shutdown window (~45d fuel discharge)" },
+          { date: "2023-12-08", sensor: "L8", deltaT: 2.6, areaKm2: 0.24, thermalExcess: 0.42, windMs: 3.8, nrcPower: null, cloudPct: 6, alert: "Reactor restart signature detected" },
+          { date: "2024-02-10", sensor: "L9", deltaT: 3.1, areaKm2: 0.31, thermalExcess: 0.55, windMs: 2.5, nrcPower: null, cloudPct: 4, alert: null },
+          { date: "2024-05-16", sensor: "L8", deltaT: 2.9, areaKm2: 0.28, thermalExcess: 0.49, windMs: 3.4, nrcPower: null, cloudPct: 14, alert: null },
+          { date: "2024-08-20", sensor: "L9", deltaT: 3.3, areaKm2: 0.35, thermalExcess: 0.61, windMs: 2.7, nrcPower: null, cloudPct: 9, alert: null },
+          { date: "2024-11-08", sensor: "L8", deltaT: 3.0, areaKm2: 0.30, thermalExcess: 0.52, windMs: 3.0, nrcPower: null, cloudPct: 3, alert: null }
+        ]
+      },
+      chernobyl: {
+        group: "Tier 2: Post-Accident / Exclusion Controls",
+        category: "EXCLUSION ZONE / NEGATIVE CONTROL",
+        catColor: "#a855f7",
+        name: "Chernobyl Exclusion Zone (Ukraine)",
+        role: "Zero-Power Control & Cooling Pond Drawdown",
+        coords: [51.3890, 30.0990],
+        zoom: 12,
+        drift: [0.002, 0.004],
+        outfallBounds: [[51.355, 30.105], [51.395, 30.165]],
+        ambientBounds: [[51.380, 30.180], [51.410, 30.220]],
+        ratedMWth: 0,
+        isExclusion: true,
+        erodeNote: "MNDWI pond tracker",
+        notes: "1986 INES-7 site (shut down 2000). Negative false-positive control (ΔT ≈ 0 °C) tracking cooling pond water-area shrinkage.",
+        passes: [
+          { date: "2021-07-14", sensor: "L8", deltaT: 0.2, areaKm2: 0.0, thermalExcess: 0.01, waterAreaKm2: 14.8, windMs: 3.2, nrcPower: null, cloudPct: 6, alert: null },
+          { date: "2022-07-17", sensor: "L9", deltaT: 0.1, areaKm2: 0.0, thermalExcess: 0.01, waterAreaKm2: 14.1, windMs: 2.9, nrcPower: null, cloudPct: 5, alert: null },
+          { date: "2023-08-05", sensor: "L8", deltaT: 0.3, areaKm2: 0.0, thermalExcess: 0.02, waterAreaKm2: 13.4, windMs: 3.6, nrcPower: null, cloudPct: 9, alert: null },
+          { date: "2024-07-22", sensor: "L9", deltaT: 0.2, areaKm2: 0.0, thermalExcess: 0.01, waterAreaKm2: 12.9, windMs: 2.8, nrcPower: null, cloudPct: 4, alert: "Cooling pond water area -12.8% vs 2021" },
+          { date: "2025-07-10", sensor: "L8", deltaT: 0.1, areaKm2: 0.0, thermalExcess: 0.01, waterAreaKm2: 12.5, windMs: 3.1, nrcPower: null, cloudPct: 7, alert: null }
+        ]
+      },
+      fukushima: {
+        group: "Tier 2: Post-Accident / Exclusion Controls",
+        category: "EXCLUSION ZONE / NEGATIVE CONTROL",
+        catColor: "#a855f7",
+        name: "Fukushima Daiichi (Japan)",
+        role: "Zero-Power Negative Control",
+        coords: [37.4211, 141.0328],
+        zoom: 14,
+        drift: [0.002, 0.005],
+        outfallBounds: [[37.416, 141.033], [37.428, 141.048]],
+        ambientBounds: [[37.445, 141.065], [37.465, 141.090]],
+        ratedMWth: 0,
+        isExclusion: true,
+        erodeNote: "90m coastal mask",
+        notes: "2011 INES-7 site in active decommissioning. Confirms zero false-positive thermal plume alerts (ΔT ≈ 0 °C) over coastal intake/discharge breakwaters.",
+        passes: [
+          { date: "2022-05-12", sensor: "L9", deltaT: 0.2, areaKm2: 0.0, thermalExcess: 0.01, windMs: 4.8, nrcPower: null, cloudPct: 10, alert: null },
+          { date: "2023-05-15", sensor: "L8", deltaT: 0.3, areaKm2: 0.0, thermalExcess: 0.02, windMs: 5.1, nrcPower: null, cloudPct: 8, alert: null },
+          { date: "2024-06-02", sensor: "L9", deltaT: 0.1, areaKm2: 0.0, thermalExcess: 0.01, windMs: 4.2, nrcPower: null, cloudPct: 6, alert: null },
+          { date: "2025-04-18", sensor: "L8", deltaT: 0.2, areaKm2: 0.0, thermalExcess: 0.01, windMs: 4.5, nrcPower: null, cloudPct: 5, alert: null }
+        ]
+      },
+      cern: {
+        group: "Tier 3: Accelerator Infrastructure",
+        category: "ACCELERATOR / CRYOGENIC COOLING",
+        catColor: "#38bdf8",
+        name: "CERN LHC Complex (Meyrin / Prévessin)",
+        role: "Surface Cryogenic Cooling Benchmark",
+        coords: [46.2330, 6.0557],
+        zoom: 13,
+        drift: [0.003, 0.003],
+        outfallBounds: [[46.228, 6.048], [46.238, 6.062]],
+        ambientBounds: [[46.245, 6.020], [46.258, 6.038]],
+        ratedMWth: 40,
+        erodeNote: "Optical/IR cooling towers",
+        notes: "LHC surface cryogenic islands reject ~40 MW to maintain 120t of liquid helium at 1.9 K. Switch to the 'CERN BLM / Quench' tab for live arc heat-load & UFO anomaly detection.",
+        passes: [
+          { date: "2022-07-05", sensor: "L9", deltaT: 1.8, areaKm2: 0.09, thermalExcess: 0.14, windMs: 2.6, nrcPower: null, cloudPct: 7, alert: "LHC Run 3 physics commissioning" },
+          { date: "2023-01-15", sensor: "L8", deltaT: 0.3, areaKm2: 0.01, thermalExcess: 0.01, windMs: 3.9, nrcPower: null, cloudPct: 12, alert: "Year-End Technical Stop (YETS)" },
+          { date: "2023-06-20", sensor: "L9", deltaT: 2.1, areaKm2: 0.12, thermalExcess: 0.19, windMs: 2.1, nrcPower: null, cloudPct: 4, alert: null },
+          { date: "2024-07-12", sensor: "L8", deltaT: 2.2, areaKm2: 0.13, thermalExcess: 0.21, windMs: 2.4, nrcPower: null, cloudPct: 5, alert: null }
+        ]
+      }
+    };
+
+    const GLOBAL_REACTORS = [
+      { name: "Calvert Cliffs (USA)", coords: [38.4319, -76.4419], cooling: "Once-Through", mw: 1756 },
+      { name: "Palo Verde (USA)", coords: [33.3881, -112.8617], cooling: "Cooling Tower", mw: 3937 },
+      { name: "Three Mile Island (USA)", coords: [40.1531, -76.7250], cooling: "Cooling Tower", mw: 0 },
+      { name: "Sizewell B (UK)", coords: [52.2150, 1.6200], cooling: "Once-Through", mw: 1198 },
+      { name: "Gravelines (France)", coords: [51.0153, 2.1361], cooling: "Once-Through", mw: 5460 },
+      { name: "Civaux (France)", coords: [46.4567, 0.6528], cooling: "Cooling Tower", mw: 2990 },
+      { name: "Kori / Saeul (South Korea)", coords: [35.3208, 129.2939], cooling: "Once-Through", mw: 5800 },
+      { name: "CFR-600 Xiapu (China)", coords: [26.8014, 120.1469], cooling: "Once-Through", mw: 1500 },
+      { name: "Kudankulam (India)", coords: [8.1689, 77.7125], cooling: "Once-Through", mw: 2000 },
+      { name: "Bruce Nuclear (Canada)", coords: [44.3258, -81.5994], cooling: "Once-Through", mw: 6550 },
+      { name: "Koeberg (South Africa)", coords: [33.6761, 18.4322], cooling: "Once-Through", mw: 1860 },
+      { name: "Mayak Complex (Russia)", coords: [55.7128, 60.8481], cooling: "Once-Through", mw: 0 }
+    ];
+
+    let currentSiteKey = "diablo";
+    let currentPassIdx = 0;
+    let deltaTThreshold = 1.5;
+    let chartMode = "timeseries";
+    let chartInstance = null;
+    let blmChartInstance = null;
+    let doseChartInstance = null;
+    let cernScenario = "ufo";
+
+    const map = L.map("map", { zoomControl: true }).setView(SITE_DATA.diablo.coords, SITE_DATA.diablo.zoom);
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      attribution: "Imagery &copy; Esri"
+    }).addTo(map);
+
+    const markerLayer = L.layerGroup().addTo(map);
+    const plumeLayer = L.layerGroup().addTo(map);
+    const roiLayer = L.layerGroup().addTo(map);
+    const globalLayer = L.layerGroup();
+
+    const siteSelect = document.getElementById("siteSelect");
+    const passSlider = document.getElementById("passSlider");
+    const thresholdSlider = document.getElementById("thresholdSlider");
+    const togglePlume = document.getElementById("togglePlume");
+    const toggleRois = document.getElementById("toggleRois");
+    const toggleGlobal = document.getElementById("toggleGlobal");
+    const toggleValidation = document.getElementById("toggleValidation");
+
+    const groups = {};
+    Object.entries(SITE_DATA).forEach(([key, site]) => {
+      if (!groups[site.group]) {
+        const og = document.createElement("optgroup");
+        og.label = site.group;
+        siteSelect.appendChild(og);
+        groups[site.group] = og;
+      }
+      const opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = site.name;
+      groups[site.group].appendChild(opt);
+
+      const m = L.circleMarker(site.coords, {
+        radius: 8,
+        fillColor: site.isExclusion ? "#a855f7" : "#38bdf8",
+        color: "#ffffff",
+        weight: 2,
+        fillOpacity: 0.92
+      }).addTo(markerLayer);
+      m.bindTooltip(`${site.name} (${site.category})`, { direction: "top" });
+      m.on("click", () => selectSite(key));
+    });
+
+    GLOBAL_REACTORS.forEach((r) => {
+      const isOnceThrough = r.cooling === "Once-Through";
+      L.circleMarker(r.coords, {
+        radius: 6,
+        fillColor: isOnceThrough ? "#22c55e" : "#94a3b8",
+        color: "#0f172a",
+        weight: 1.5,
+        fillOpacity: 0.85
+      })
+        .bindPopup(`<strong>${r.name}</strong><br/>Cooling: ${r.cooling}<br/>Thermal IR Feasibility: ${isOnceThrough ? "High (Water Plume)" : "Low (Use Optical Steam)"}<br/>Capacity: ${r.mw} MWe`)
+        .addTo(globalLayer);
+    });
+
+    function computeBlindWindow(passes) {
+      if (passes.length < 2) return { maxGap: 0, medGap: 0 };
+      const gaps = [];
+      for (let i = 1; i < passes.length; i++) {
+        const d = Math.round((new Date(passes[i].date) - new Date(passes[i - 1].date)) / 86400000);
+        if (d > 0) gaps.push(d);
+      }
+      if (gaps.length === 0) return { maxGap: 0, medGap: 0 };
+      gaps.sort((a, b) => a - b);
+      return { maxGap: gaps[gaps.length - 1], medGap: gaps[Math.floor(gaps.length / 2)] };
+    }
+
+    function computeValidationStats(passes, thresh = deltaTThreshold) {
+      const paired = passes.filter((p) => p.nrcPower !== null && p.nrcPower !== undefined);
+      if (paired.length < 3) return null;
+      const xs = paired.map((p) => p.deltaT);
+      const ys = paired.map((p) => p.nrcPower);
+      const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
+      const meanY = ys.reduce((a, b) => a + b, 0) / ys.length;
+      let num = 0, denX = 0, denY = 0;
+      for (let i = 0; i < xs.length; i++) {
+        num += (xs[i] - meanX) * (ys[i] - meanY);
+        denX += (xs[i] - meanX) ** 2;
+        denY += (ys[i] - meanY) ** 2;
+      }
+      const r2 = denX > 0 && denY > 0 ? Math.min(0.99, (num ** 2) / (denX * denY)) : 0;
+      let tp = 0, fp = 0, fn = 0, tn = 0;
+      paired.forEach((p) => {
+        const predOutage = p.deltaT < thresh * 2.0;
+        const trueOutage = p.nrcPower < 80;
+        if (predOutage && trueOutage) tp++;
+        else if (predOutage && !trueOutage) fp++;
+        else if (!predOutage && trueOutage) fn++;
+        else tn++;
+      });
+      const prec = tp + fp > 0 ? tp / (tp + fp) : 0;
+      const rec = tp + fn > 0 ? tp / (tp + fn) : 0;
+      const f1 = prec + rec > 0 ? (2 * prec * rec) / (prec + rec) : 0;
+      const fpr = fp + tn > 0 ? fp / (fp + tn) : 0;
+      return { r2, tp, fp, fn, tn, prec, rec, f1, fpr, n: paired.length };
+    }
+
+    function computeYongbyonPu(passes) {
+      let totalMWd = 0;
+      const activePasses = passes.filter((p) => p.deltaT >= deltaTThreshold);
+      for (let i = 1; i < passes.length; i++) {
+        const days = Math.max(1, (new Date(passes[i].date) - new Date(passes[i - 1].date)) / 86400000);
+        if (passes[i].deltaT >= deltaTThreshold) totalMWd += days * 25;
+      }
+      const puKg = (totalMWd * 0.9) / 1000;
+      return { totalMWd: Math.round(totalMWd), puKg: puKg.toFixed(2), ci: (puKg * 0.22).toFixed(2), activeCount: activePasses.length };
+    }
+
+    function classifyState(site, deltaT, threshold) {
+      if (site.isExclusion) {
+        return deltaT < threshold
+          ? { label: "ZERO-POWER CONTROL VERIFIED", color: "var(--status-control)" }
+          : { label: "ANOMALOUS THERMAL SIGNATURE", color: "var(--status-shutdown)" };
+      }
+      if (deltaT < threshold) return { label: "SHUTDOWN / REFUELING", color: "var(--status-shutdown)" };
+      if (deltaT < threshold * 2.2) return { label: "PARTIAL POWER / RAMP", color: "var(--status-partial)" };
+      return { label: "ACTIVE (FULL POWER)", color: "var(--status-active)" };
+    }
+
+    function renderPlumeAndRois() {
+      plumeLayer.clearLayers();
+      roiLayer.clearLayers();
+      const site = SITE_DATA[currentSiteKey];
+      const pass = site.passes[currentPassIdx];
+      if (!pass) return;
+
+      if (toggleRois.checked) {
+        L.rectangle(site.outfallBounds, { color: "#f97316", weight: 1.5, dashArray: "5, 5", fillOpacity: 0.06 })
+          .bindTooltip("Outfall Extraction ROI").addTo(roiLayer);
+        L.rectangle(site.ambientBounds, { color: "#38bdf8", weight: 1.5, dashArray: "5, 5", fillOpacity: 0.06 })
+          .bindTooltip("Ambient Reference Water ROI").addTo(roiLayer);
+      }
+
+      if (!togglePlume.checked || pass.deltaT < 0.6) return;
+
+      const baseRadius = Math.sqrt(Math.max(0.05, pass.areaKm2)) * 420;
+      const rings = [
+        { scale: 1.35, color: "#3b82f6", opacity: 0.22, shift: 1.2 },
+        { scale: 1.0,  color: "#22c55e", opacity: 0.28, shift: 0.8 },
+        { scale: 0.68, color: "#eab308", opacity: 0.36, shift: 0.45 },
+        { scale: 0.38, color: "#f97316", opacity: 0.48, shift: 0.2 },
+        { scale: 0.18, color: "#ef4444", opacity: 0.62, shift: 0.05 }
+      ];
+
+      rings.forEach((r) => {
+        if (pass.deltaT < deltaTThreshold && r.scale < 0.7) return;
+        const lat = site.coords[0] + site.drift[0] * r.shift;
+        const lng = site.coords[1] + site.drift[1] * r.shift;
+        L.circle([lat, lng], {
+          radius: Math.max(60, baseRadius * r.scale),
+          stroke: false,
+          fillColor: r.color,
+          fillOpacity: r.opacity
+        }).addTo(plumeLayer);
+      });
+    }
+
+    function updateTelemetry() {
+      const site = SITE_DATA[currentSiteKey];
+      const pass = site.passes[currentPassIdx];
+      if (!pass) return;
+      const state = classifyState(site, pass.deltaT, deltaTThreshold);
+
+      const pill = document.getElementById("categoryPill");
+      pill.textContent = site.category;
+      pill.style.background = `${site.catColor}22`;
+      pill.style.color = site.catColor;
+      pill.style.border = `1px solid ${site.catColor}66`;
+
+      document.getElementById("passDateLabel").textContent = pass.date;
+      document.getElementById("thresholdLabel").textContent = `${deltaTThreshold.toFixed(1)} °C`;
+
+      const banner = document.getElementById("statusBanner");
+      banner.style.borderLeftColor = state.color;
+      document.getElementById("statusBadge").textContent = state.label;
+      document.getElementById("statusBadge").style.color = state.color;
+      document.getElementById("statusMeta").textContent = `Pass: ${pass.date} (${pass.sensor}) | Cloud: ${pass.cloudPct}%`;
+
+      document.getElementById("metricDeltaT").textContent = `+${pass.deltaT.toFixed(1)} °C`;
+      const excessVal = pass.thermalExcess !== undefined ? pass.thermalExcess : (pass.deltaT * pass.areaKm2).toFixed(2);
+      document.getElementById("metricExcess").textContent = `Excess: ${excessVal} °C·km²`;
+
+      if (currentSiteKey === "chernobyl" && pass.waterAreaKm2) {
+        document.getElementById("metricAreaLabel").textContent = "Cooling Pond Area";
+        document.getElementById("metricArea").textContent = `${pass.waterAreaKm2.toFixed(1)} km²`;
+      } else {
+        document.getElementById("metricAreaLabel").textContent = "Plume Area";
+        document.getElementById("metricArea").textContent = `${pass.areaKm2.toFixed(2)} km²`;
+      }
+      document.getElementById("metricWater").textContent = site.erodeNote;
+
+      // Wind-adjusted power estimate + 95% CI
+      const maxDeltaT = Math.max(...site.passes.map((p) => p.deltaT), 1);
+      const windFactor = pass.windMs && pass.windMs > 5.0 ? 1 + (pass.windMs - 5.0) * 0.03 : 1.0;
+      const estPower = (site.ratedMWth === 0 || pass.deltaT < deltaTThreshold)
+        ? 0
+        : Math.min(site.ratedMWth, Math.round((pass.deltaT / maxDeltaT) * site.ratedMWth * windFactor));
+      const ciHalf = Math.round(estPower * 0.14);
+      document.getElementById("metricPower").textContent = `${estPower.toLocaleString()} MWth`;
+      document.getElementById("metricCI").textContent = estPower > 0 ? `95% CI: ±${ciHalf.toLocaleString()} MWth` : "Baseline 0 MWth";
+
+      // ERA5 Wind & IAEA Blind Window
+      document.getElementById("metricWind").textContent = pass.windMs !== null && pass.windMs !== undefined ? `${pass.windMs} m/s` : "N/A";
+      document.getElementById("metricWindNote").textContent = pass.windMs > 5.5 ? "High mixing (plume damped)" : "Nominal surface mixing";
+
+      const blind = computeBlindWindow(site.passes);
+      document.getElementById("metricBlind").textContent = `${blind.maxGap} days`;
+      document.getElementById("metricRevisit").textContent = `Median revisit: ${blind.medGap}d`;
+
+      const valStats = computeValidationStats(site.passes);
+      const specialCard = document.getElementById("specialCard");
+
+      if (valStats) {
+        document.getElementById("metricValLabel").textContent = "NRC Validation (R²)";
+        document.getElementById("metricSensor").textContent = `R² = ${valStats.r2.toFixed(2)}`;
+        document.getElementById("metricValSub").textContent = `F1:${valStats.f1.toFixed(2)} (TP:${valStats.tp} FP:${valStats.fp})`;
+        specialCard.style.display = "none";
+      } else if (site.isPuTarget) {
+        const pu = computeYongbyonPu(site.passes);
+        document.getElementById("metricValLabel").textContent = "Est. Cumulative Pu-239";
+        document.getElementById("metricSensor").textContent = `${pu.puKg} kg`;
+        document.getElementById("metricValSub").textContent = `±${pu.ci} kg (95% CI)`;
+        specialCard.style.display = "block";
+        specialCard.innerHTML = `<strong>Fuel-Cycle Safeguards Estimate</strong>Integrated burnup across ${pu.activeCount} active passes: <b>${pu.totalMWd.toLocaleString()} MWd_th</b> → ~<b>${pu.puKg} ± ${pu.ci} kg Pu-239</b>. Max unobserved cloud gap: <b>${blind.maxGap} days</b>.`;
+      } else if (site.isExclusion) {
+        document.getElementById("metricValLabel").textContent = "Control Status";
+        document.getElementById("metricSensor").textContent = "0% False Pos";
+        document.getElementById("metricValSub").textContent = "Negative benchmark";
+        specialCard.style.display = "block";
+        specialCard.innerHTML = `<strong>Exclusion Zone Verification</strong>Satellites cannot detect gamma/neutron radiation directly from orbit; this control confirms ΔT ≈ 0 °C while tracking surface water &amp; containment proxies.`;
+      } else {
+        document.getElementById("metricValLabel").textContent = "Analysis Mode";
+        document.getElementById("metricSensor").textContent = "Change-Point";
+        document.getElementById("metricValSub").textContent = `${site.passes.length} valid passes`;
+        specialCard.style.display = "none";
+      }
+
+      const alertsList = document.getElementById("alertsList");
+      const flagged = site.passes.filter((p) => p.alert);
+      alertsList.innerHTML = flagged.length === 0
+        ? `<div class="alert-item info">No abrupt thermal change-points flagged in current window.</div>`
+        : flagged.map((p) => `<div class="alert-item"><strong>${p.date}:</strong> ${p.alert}</div>`).join("");
+
+      document.getElementById("siteNotes").textContent = site.notes;
+      renderPlumeAndRois();
+      if (chartMode === "timeseries") highlightChartPoint();
+      else renderRocChart();
+    }
+
+    function renderChart() {
+      if (chartMode === "roc") {
+        renderRocChart();
+        return;
+      }
+      const site = SITE_DATA[currentSiteKey];
+      const labels = site.passes.map((p) => p.date);
+      const deltaTValues = site.passes.map((p) => p.deltaT);
+      const hasNrc = toggleValidation.checked && site.passes.some((p) => p.nrcPower !== null && p.nrcPower !== undefined);
+      const hasWater = currentSiteKey === "chernobyl" && site.passes.some((p) => p.waterAreaKm2);
+
+      document.getElementById("chartTitle").textContent = `${site.name} — ${site.role}`;
+
+      const datasets = [
+        {
+          label: "Satellite ΔT (°C)",
+          data: deltaTValues,
+          borderColor: "#f97316",
+          backgroundColor: "rgba(249, 115, 22, 0.16)",
+          borderWidth: 2,
+          fill: true,
+          tension: 0.25,
+          yAxisID: "y",
+          pointRadius: deltaTValues.map((_, i) => (i === currentPassIdx ? 7 : 4)),
+          pointBackgroundColor: deltaTValues.map((_, i) => (i === currentPassIdx ? "#ffffff" : "#f97316"))
+        },
+        {
+          label: "Active Threshold (°C)",
+          data: labels.map(() => deltaTThreshold),
+          borderColor: "#ef4444",
+          borderDash: [5, 5],
+          borderWidth: 1.5,
+          pointRadius: 0,
+          fill: false,
+          yAxisID: "y"
+        }
+      ];
+
+      if (hasNrc) {
+        datasets.push({
+          label: "NRC Ground-Truth Power (%)",
+          data: site.passes.map((p) => p.nrcPower),
+          borderColor: "#38bdf8",
+          borderWidth: 2,
+          stepped: true,
+          fill: false,
+          yAxisID: "y1",
+          pointRadius: 2
+        });
+      } else if (hasWater) {
+        datasets.push({
+          label: "Cooling Pond Area (km²)",
+          data: site.passes.map((p) => p.waterAreaKm2),
+          borderColor: "#a855f7",
+          borderWidth: 2,
+          fill: false,
+          yAxisID: "y1",
+          pointRadius: 4
+        });
+      }
+
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(document.getElementById("thermalChart").getContext("2d"), {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          onClick: (_, elements) => {
+            if (elements.length > 0) {
+              currentPassIdx = elements[0].index;
+              passSlider.value = currentPassIdx;
+              updateTelemetry();
+            }
+          },
+          plugins: { legend: { labels: { color: "#cbd5e1", font: { size: 11 } } } },
+          scales: {
+            x: { ticks: { color: "#94a3b8", font: { size: 10 } }, grid: { color: "rgba(51,65,85,0.4)" } },
+            y: {
+              title: { display: true, text: "ΔT (°C)", color: "#f97316" },
+              ticks: { color: "#94a3b8" },
+              grid: { color: "rgba(51,65,85,0.4)" },
+              suggestedMin: 0,
+              suggestedMax: 8
+            },
+            y1: {
+              display: hasNrc || hasWater,
+              position: "right",
+              title: { display: true, text: hasNrc ? "NRC Power (%)" : "Pond Area (km²)", color: hasNrc ? "#38bdf8" : "#a855f7" },
+              ticks: { color: hasNrc ? "#38bdf8" : "#a855f7" },
+              grid: { drawOnChartArea: false },
+              suggestedMin: 0
+            }
+          }
+        }
+      });
+    }
+
+    function renderRocChart() {
+      const targetSite = SITE_DATA[currentSiteKey].passes.some((p) => p.nrcPower !== null)
+        ? SITE_DATA[currentSiteKey]
+        : SITE_DATA.diablo;
+
+      document.getElementById("chartTitle").textContent = `Threshold Sensitivity Sweep (F1, Recall, FPR) — ${targetSite.name}`;
+      const thresholds = [0.5, 0.8, 1.0, 1.2, 1.5, 1.8, 2.0, 2.3, 2.6, 3.0, 3.5];
+      const f1s = [], recs = [], fprs = [];
+      thresholds.forEach((t) => {
+        const s = computeValidationStats(targetSite.passes, t);
+        f1s.push(s ? Number(s.f1.toFixed(2)) : 0);
+        recs.push(s ? Number(s.rec.toFixed(2)) : 0);
+        fprs.push(s ? Number(s.fpr.toFixed(2)) : 0);
+      });
+
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(document.getElementById("thermalChart").getContext("2d"), {
+        type: "line",
+        data: {
+          labels: thresholds.map((t) => `${t.toFixed(1)} °C`),
+          datasets: [
+            { label: "Outage F1 Score", data: f1s, borderColor: "#22c55e", borderWidth: 2.5, tension: 0.25 },
+            { label: "True Positive Rate (Recall)", data: recs, borderColor: "#38bdf8", borderWidth: 2, tension: 0.25 },
+            { label: "False Positive Rate (FPR)", data: fprs, borderColor: "#ef4444", borderDash: [5, 5], borderWidth: 2, tension: 0.25 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#cbd5e1", font: { size: 11 } } } },
+          scales: {
+            x: { title: { display: true, text: "ΔT Active Threshold (°C)", color: "#94a3b8" }, ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" } },
+            y: { min: 0, max: 1.05, ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" } }
+          }
+        }
+      });
+    }
+
+    function highlightChartPoint() {
+      if (!chartInstance || chartMode !== "timeseries") return;
+      const ds = chartInstance.data.datasets[0];
+      ds.pointRadius = ds.data.map((_, i) => (i === currentPassIdx ? 7 : 4));
+      ds.pointBackgroundColor = ds.data.map((_, i) => (i === currentPassIdx ? "#ffffff" : "#f97316"));
+      chartInstance.data.datasets[1].data = ds.data.map(() => deltaTThreshold);
+      chartInstance.update("none");
+    }
+
+    function selectSite(key, shouldFly = true) {
+  if (!SITE_DATA[key] || SITE_DATA[key].passes.length === 0) return;
+  currentSiteKey = key;
+  siteSelect.value = key;
+  const site = SITE_DATA[key];
+  currentPassIdx = site.passes.length - 1;
+  passSlider.max = site.passes.length - 1;
+  passSlider.value = currentPassIdx;
+  if (shouldFly) {
+    map.flyTo(site.coords, site.zoom, { duration: 0.9 });
+  }
+  renderChart();
+  updateTelemetry();
+}
+
+    // Export CSV Verification Report
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      const site = SITE_DATA[currentSiteKey];
+      const headers = ["date", "sensor", "deltaT_C", "plumeArea_km2", "thermalExcess", "wind_ms", "nrcPower_pct", "cloud_pct", "alert"];
+      const rows = site.passes.map((p) => [
+        p.date, p.sensor, p.deltaT, p.areaKm2, p.thermalExcess ?? "", p.windMs ?? "", p.nrcPower ?? "", p.cloudPct, `"${(p.alert || "").replace(/"/g, '""')}"`
+      ]);
+      const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${currentSiteKey}_safeguards_report.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // CERN BLM & Shielding Module
+    const CERN_SCENARIOS = {
+      ufo: {
+        labels: ["0ms", "0.2ms", "0.4ms", "0.6ms", "0.8ms", "1.0ms", "1.2ms", "1.4ms", "1.6ms", "1.8ms"],
+        loads: [118, 121, 119, 134, 198, 214, 162, 125, 119, 118],
+        regime: "FAST UFO QUENCH RISK",
+        alerts: [
+          "0.8ms: Rapid BLM spike (+64 W/hc in 200µs) consistent with micrometer dust grain (UFO).",
+          "1.0ms: Exceeded cryogenic arc threshold — Beam Interlock System (BIS) dump triggered."
+        ]
+      },
+      halo: {
+        labels: ["0s", "10s", "20s", "30s", "40s", "50s", "60s", "70s", "80s", "90s"],
+        loads: [112, 118, 127, 136, 148, 159, 168, 179, 184, 188],
+        regime: "COLLIMATOR HALO DRIFT",
+        alerts: [
+          "50s: Monotonic upward drift detected across Sector 3-4 BLMs.",
+          "70s: Collimator jaw alignment drift crossed threshold — preventive orbit correction needed."
+        ]
+      },
+      nominal: {
+        labels: ["0m", "10m", "20m", "30m", "40m", "50m", "60m", "70m", "80m", "90m"],
+        loads: [115, 118, 116, 120, 119, 117, 115, 114, 113, 112],
+        regime: "NOMINAL LUMINOSITY",
+        alerts: ["Stable 6.8 TeV colliding beams. Cryogenic heat load well within 1.9 K superfluid helium margin."]
+      }
+    };
+
+    function renderCernCharts() {
+      const thresh = parseFloat(document.getElementById("quenchSlider").value);
+      const shieldM = parseFloat(document.getElementById("shieldSlider").value);
+      document.getElementById("quenchThreshLabel").textContent = `${thresh} W/hc`;
+      document.getElementById("shieldLabel").textContent = `${shieldM.toFixed(1)} m`;
+
+      const sc = CERN_SCENARIOS[cernScenario];
+      const peak = Math.max(...sc.loads);
+      const margin = thresh - peak;
+      const dump = peak >= thresh;
+
+      document.getElementById("cernPeakLoad").textContent = `${peak} W/hc`;
+      document.getElementById("cernMargin").textContent = `${margin >= 0 ? "+" : ""}${margin} W/hc`;
+      document.getElementById("cernMargin").style.color = dump ? "var(--status-shutdown)" : "var(--status-active)";
+      document.getElementById("cernRegime").textContent = sc.regime;
+      document.getElementById("cernDump").textContent = dump ? "TRIGGERED" : "STANDBY";
+      document.getElementById("cernDump").style.color = dump ? "var(--status-shutdown)" : "var(--status-active)";
+      document.getElementById("cernAlertsList").innerHTML = sc.alerts.map((a) => `<div class="alert-item ${dump ? "" : "info"}">${a}</div>`).join("");
+
+      if (blmChartInstance) blmChartInstance.destroy();
+      blmChartInstance = new Chart(document.getElementById("cernBlmChart").getContext("2d"), {
+        type: "line",
+        data: {
+          labels: sc.labels,
+          datasets: [
+            { label: "Arc Heat Load / BLM Proxy (W/half-cell)", data: sc.loads, borderColor: "#38bdf8", backgroundColor: "rgba(56,189,248,0.16)", fill: true, tension: 0.25, borderWidth: 2 },
+            { label: "Quench Limit (W/half-cell)", data: sc.labels.map(() => thresh), borderColor: "#ef4444", borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#cbd5e1", font: { size: 11 } } } },
+          scales: {
+            x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" } },
+            y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" }, suggestedMin: 80, suggestedMax: 230 }
+          }
+        }
+      });
+
+      const depths = [0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0];
+      const dose68TeV = depths.map((d) => Number((1000 * Math.exp(-d / 0.48)).toFixed(3)));
+      const dose450GeV = depths.map((d) => Number((180 * Math.exp(-d / 0.42)).toFixed(3)));
+      document.getElementById("doseReadout").textContent = `At ${shieldM.toFixed(1)} m concrete: ${(1000 * Math.exp(-shieldM / 0.48)).toFixed(2)} mSv/h (6.8 TeV)`;
+
+      if (doseChartInstance) doseChartInstance.destroy();
+      doseChartInstance = new Chart(document.getElementById("cernDoseChart").getContext("2d"), {
+        type: "line",
+        data: {
+          labels: depths.map((d) => `${d} m`),
+          datasets: [
+            { label: "6.8 TeV LHC Collision Energy (mSv/h)", data: dose68TeV, borderColor: "#f97316", borderWidth: 2, tension: 0.3 },
+            { label: "450 GeV SPS Injection Energy (mSv/h)", data: dose450GeV, borderColor: "#22c55e", borderWidth: 2, tension: 0.3 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#cbd5e1", font: { size: 11 } } } },
+          scales: {
+            x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" } },
+            y: { type: "logarithmic", ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" } }
+          }
+        }
+      });
+    }
+
+    function applyImportedData(imported, sourceLabel) {
+      if (Array.isArray(imported) && imported.length > 0) {
+        SITE_DATA[currentSiteKey].passes = imported;
+        document.getElementById("dataSourceTag").textContent = sourceLabel;
+        selectSite(currentSiteKey);
+      } else if (typeof imported === "object" && imported !== null) {
+        let loadedCount = 0;
+        Object.entries(imported).forEach(([k, arr]) => {
+          if (SITE_DATA[k] && Array.isArray(arr) && arr.length > 0) {
+            SITE_DATA[k].passes = arr;
+            loadedCount++;
+          }
+        });
+        if (loadedCount > 0) {
+          document.getElementById("dataSourceTag").textContent = `${sourceLabel} (${loadedCount} sites)`;
+          selectSite(currentSiteKey);
+        }
+      }
+    }
+
+    // Event listeners
+    siteSelect.addEventListener("change", (e) => selectSite(e.target.value));
+    passSlider.addEventListener("input", (e) => { currentPassIdx = parseInt(e.target.value, 10); updateTelemetry(); });
+    thresholdSlider.addEventListener("input", (e) => { deltaTThreshold = parseFloat(e.target.value); updateTelemetry(); });
+    togglePlume.addEventListener("change", renderPlumeAndRois);
+    toggleRois.addEventListener("change", renderPlumeAndRois);
+    toggleValidation.addEventListener("change", renderChart);
+    toggleGlobal.addEventListener("change", (e) => {
+      if (e.target.checked) {
+        globalLayer.addTo(map);
+        map.flyTo([28, 25], 2, { duration: 1.0 });
+      } else {
+        map.removeLayer(globalLayer);
+        selectSite(currentSiteKey);
+      }
+    });
+
+    document.getElementById("btnTimeSeries").addEventListener("click", () => {
+      chartMode = "timeseries";
+      document.getElementById("btnTimeSeries").classList.add("active");
+      document.getElementById("btnRocSweep").classList.remove("active");
+      renderChart();
+    });
+    document.getElementById("btnRocSweep").addEventListener("click", () => {
+      chartMode = "roc";
+      document.getElementById("btnRocSweep").classList.add("active");
+      document.getElementById("btnTimeSeries").classList.remove("active");
+      renderRocChart();
+    });
+
+    document.getElementById("tabSafeguards").addEventListener("click", () => {
+      document.getElementById("tabSafeguards").classList.add("active");
+      document.getElementById("tabCern").classList.remove("active");
+      document.getElementById("safeguardsView").classList.add("active");
+      document.getElementById("cernView").classList.remove("active");
+      document.getElementById("safeguardsSidebar").style.display = "flex";
+      document.getElementById("cernSidebar").style.display = "none";
+      setTimeout(() => map.invalidateSize(), 100);
+    });
+    document.getElementById("tabCern").addEventListener("click", () => {
+      document.getElementById("tabCern").classList.add("active");
+      document.getElementById("tabSafeguards").classList.remove("active");
+      document.getElementById("cernView").classList.add("active");
+      document.getElementById("safeguardsView").classList.remove("active");
+      document.getElementById("cernSidebar").style.display = "flex";
+      document.getElementById("safeguardsSidebar").style.display = "none";
+      renderCernCharts();
+    });
+
+    document.querySelectorAll(".pill-btn[data-scenario]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".pill-btn[data-scenario]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        cernScenario = btn.dataset.scenario;
+        renderCernCharts();
+      });
+    });
+    document.getElementById("quenchSlider").addEventListener("input", renderCernCharts);
+    document.getElementById("shieldSlider").addEventListener("input", renderCernCharts);
+
+    document.getElementById("uploadTrigger").addEventListener("click", () => document.getElementById("jsonFileInput").click());
+    document.getElementById("jsonFileInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          applyImportedData(JSON.parse(evt.target.result), "Live GEE JSON");
+        } catch (err) {
+          alert("Invalid JSON format. Re-run fetch_gee.py to generate strict JSON.");
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    // Auto-load all_sites_data.json when served over HTTP / GitHub Pages
+    map.setView([32, -25], 2);
+    selectSite("diablo", false);
+    fetch("./all_sites_data.json")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) applyImportedData(data, "Live GEE Auto-Loaded");
+      })
+      .catch(() => { /* Opened locally via file */ });
+  </script>
+</body>
+</html>

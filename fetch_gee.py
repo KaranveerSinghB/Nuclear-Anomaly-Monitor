@@ -5,7 +5,7 @@ import pandas as pd
 
 ee.Initialize(project='indo-gangetic-2026')
 
-SITES = {
+THERMAL_SITES = {
     'diablo': {
         'outfall': [-120.865, 35.206, -120.855, 35.214],
         'ambient': [-120.915, 35.220, -120.895, 35.235],
@@ -19,6 +19,14 @@ SITES = {
         'ambient': [52.215, 24.005, 52.238, 24.022],
         'erode_m': 90,
         'start': '2020-01-01',
+        'end': '2026-11-30',
+        'min_px': 15,
+    },
+    'bushehr': {
+        'outfall': [50.870, 28.820, 50.884, 28.832],
+        'ambient': [50.820, 28.795, 50.848, 28.818],
+        'erode_m': 90,
+        'start': '2021-01-01',
         'end': '2026-11-30',
         'min_px': 15,
     },
@@ -48,7 +56,45 @@ SITES = {
     },
 }
 
-# Known Diablo Canyon refueling/partial outage windows for NRC benchmark alignment
+SAR_SITES = {
+    'natanz': {
+        'lon': 51.7275,
+        'lat': 33.7248,
+        'buffer_m': 2200,
+        'baseline_start': '2021-07-01',
+        'baseline_end': '2022-06-30',
+    },
+    'fordow': {
+        'lon': 50.9980,
+        'lat': 34.8842,
+        'buffer_m': 1800,
+        'baseline_start': '2021-07-01',
+        'baseline_end': '2022-06-30',
+    },
+}
+
+SAR_PERIODS = [
+    ('2022-07-01', '2022-09-30'),
+    ('2022-10-01', '2022-12-31'),
+    ('2023-01-01', '2023-03-31'),
+    ('2023-04-01', '2023-06-30'),
+    ('2023-07-01', '2023-09-30'),
+    ('2023-10-01', '2023-12-31'),
+    ('2024-01-01', '2024-03-31'),
+    ('2024-04-01', '2024-06-30'),
+    ('2024-07-01', '2024-09-30'),
+    ('2024-10-01', '2024-12-31'),
+    ('2025-01-01', '2025-03-31'),
+    ('2025-04-01', '2025-06-30'),
+    ('2025-07-01', '2025-09-30'),
+    ('2025-10-01', '2025-12-31'),
+    ('2026-01-01', '2026-03-31'),
+    ('2026-04-01', '2026-06-30'),
+    ('2026-07-01', '2026-09-30'),
+    ('2026-10-01', '2026-11-30'),
+]
+
+# Known Diablo Canyon single-unit refueling windows (50% station thermal output)
 DIABLO_OUTAGE_WINDOWS = [
     ('2022-04-01', '2022-05-10', 50),
     ('2023-02-05', '2023-03-15', 50),
@@ -96,7 +142,7 @@ def detect_changepoints(df):
     return alerts
 
 
-def process_site(site_key, cfg):
+def process_thermal_site(site_key, cfg):
     print(f'Fetching Landsat 8/9 + ERA5 wind for {site_key}...')
     outfall_roi = ee.Geometry.Rectangle(cfg['outfall'])
     ambient_roi = ee.Geometry.Rectangle(cfg['ambient'])
@@ -236,6 +282,8 @@ def process_site(site_key, cfg):
 
     passes = []
     for _, row in df.iterrows():
+        wind_val = clean_num(row['wind_ms'], 1, None)
+        cloud_val = int(clean_num(row['cloud_cover'], 0, 0))
         passes.append({
             'date': str(row['date']),
             'sensor': str(row['sensor']).replace('LANDSAT_', 'L'),
@@ -243,22 +291,31 @@ def process_site(site_key, cfg):
             'areaKm2': clean_num(row['plume_area_km2'], 3, 0.0),
             'thermalExcess': clean_num(row['thermal_excess'], 2, 0.0),
             'waterAreaKm2': clean_num(row['water_area_km2'], 2, 0.0),
-            'windMs': clean_num(row['wind_ms'], 1, None),
+            'wind': wind_val,
+            'windMs': wind_val,
+            'cloud': cloud_val,
+            'cloudPct': cloud_val,
             'nrcPower': lookup_diablo_nrc(str(row['date'])) if site_key == 'diablo' else None,
-            'cloudPct': int(clean_num(row['cloud_cover'], 0, 0)),
             'alert': None if pd.isna(row['alert']) else str(row['alert']),
         })
 
-    print(f'  -> Saved {len(passes)} clean passes for {site_key}.')
+    print(f'  -> Saved {len(passes)} clean thermal passes for {site_key}.')
     return passes
 
 
-if __name__ == '__main__':
-    all_data = {}
-    for key, cfg in SITES.items():
-        all_data[key] = process_site(key, cfg)
+def process_sar_site(site_key, cfg):
+    print(f'Fetching Sentinel-1 IW VV SAR change for {site_key}...')
+    roi = ee.Geometry.Point([cfg['lon'], cfg['lat']]).buffer(cfg['buffer_m'])
 
-    with open('all_sites_data.json', 'w', encoding='utf-8') as f:
-        json.dump(all_data, f, indent=2, allow_nan=False)
+    s1_all = (
+        ee.ImageCollection('COPERNICUS/S1_GRD')
+        .filterBounds(roi)
+        .filterDate(cfg['baseline_start'], '2026-11-30')
+        .filter(ee.Filter.eq('instrumentMode', 'IW'))
+        .filter(ee.Filter.listContains('transmitterReceiverPolarisation', 'VV'))
+    )
 
-    print('\nDone! Saved strict browser-safe JSON to all_sites_data.json.')
+    # Lock to one orbit pass so radar look-angle geometry stays consistent over terrain
+    desc_n = s1_all.filter(ee.Filter.eq('orbitProperties_pass', 'DESCENDING')).size().getInfo()
+    asc_n = s1_all.filter(ee.Filter.eq('orbitProperties_pass', 'ASCENDING')).size().getInfo()
+    orbit
